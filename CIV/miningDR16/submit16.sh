@@ -1,16 +1,17 @@
 #!/bin/bash -l
 
 # Submit directly from the HPCC terminal:
-#   sbatch submit16.sh FIRST_QSO NUMBER_OF_QSOS
+#   sbatch --cpus-per-task=32 --mem=64G submit16.sh \
+#       --start=195001 --count=5000 --workers=32 --gate=1 --singlet=0
 
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#   SBATCH --cpus-per-task=WORKERS
-#   SBATCH --mem=64gb
+#SBATCH --cpus-per-task=32
+#SBATCH --mem=64gb
 #SBATCH --time=72:00:00
-#   SBATCH --partition=highclock
+#   SBATCH --partition=intel
 #SBATCH --output=prc_%j.out
-#SBATCH --job-name=prc_dr16
+#   SBATCH --job-name=prc_dr16
 #SBATCH --mail-user=rmonadi@calpoly.edu
 #SBATCH --mail-type=ALL
 
@@ -20,11 +21,9 @@ set -euo pipefail
 start=''
 count=''
 workers=32
-cpu='highclock'
-mem='64gb'
 gate=1
 singlet=0
-injector=0;
+injector=1;
 while (($#)); do
     case "$1" in
         --start=*) start="${1#*=}" ;;
