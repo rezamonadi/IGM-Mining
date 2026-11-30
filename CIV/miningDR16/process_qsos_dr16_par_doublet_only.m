@@ -420,6 +420,43 @@ for all_quasar_ind = ind_S:ind_E
             p_c4(this_quasar_ind, num_c4) = 0;
         end
 
+        % Optional visual review of selected candidates.  plot_candidate_rows
+        % is supplied by run_script_dr16_fixed and indexes the filtered test
+        % sample.  Plot a narrow window around the fitted doublet using the
+        % same MAP parameters and native-pixel model used by this processor.
+        if exist('plot_candidate_rows','var') && ~isempty(plot_candidate_rows) && ...
+                plotting==1 && p_c4(this_quasar_ind,num_c4)>plot_candidate_p_cut
+            plot_batch_row = plot_candidate_rows(all_quasar_ind);
+            plot_z_1548 = this_wavelengths/civ_1548_wavelength - 1;
+            plot_half_width = kms_to_z(3000)*(1+map_z_c4L2(this_quasar_ind,num_c4));
+            plot_window_ind = abs(plot_z_1548-map_z_c4L2(this_quasar_ind,num_c4)) <= plot_half_width;
+            if nnz(plot_window_ind)>=4
+                plot_absorption_fine = voigt_iP_transition(padded_wavelengths_fine, ...
+                    map_z_c4L2(this_quasar_ind,num_c4), ...
+                    10^map_N_c4L2(this_quasar_ind,num_c4), 3, ...
+                    map_sigma_c4L2(this_quasar_ind,num_c4), ...
+                    padded_sigma_pixels_fine, fine_factor);
+                plot_absorption = plot_absorption_fine(fine_native_ind);
+                plot_absorption = plot_absorption(ind);
+                plot_absorption(~isfinite(plot_absorption)) = 1;
+                plot_model = this_mu .* plot_absorption;
+
+                plot_dir = fullfile(pwd,'data','dr16','processed', ...
+                    'visual_inspection_doublet_only');
+                if ~isfolder(plot_dir), mkdir(plot_dir); end
+                plot_file = fullfile(plot_dir, sprintf( ...
+                    'testrow_%05d_slot_%d_pc4_%.3f.png', ...
+                    plot_batch_row,num_c4,p_c4(this_quasar_ind,num_c4)));
+                plot_title = sprintf('Test row %d, slot %d, p(CIV)=%.3f, z_{abs}=%.4f', ...
+                    plot_batch_row,num_c4,p_c4(this_quasar_ind,num_c4), ...
+                    map_z_c4L2(this_quasar_ind,num_c4));
+                pltQSOv2(this_flux(plot_window_ind), ...
+                    this_wavelengths(plot_window_ind), ...
+                    plot_model(plot_window_ind),plot_title,plot_file);
+                fprintf('Saved candidate plot: %s\n',plot_file);
+            end
+        end
+
         % Draw a compact, joint representation of the L2 posterior.  The
         % likelihood-only weights are appropriate because the CIV proposals
         % are drawn from the prior.  Keeping matched indices preserves the

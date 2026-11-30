@@ -1,6 +1,9 @@
 function baseline = load_civ_injection_baseline(chunkDir, testMask)
 %LOAD_CIV_INJECTION_BASELINE Read original results in filtered-test order.
-files=dir(fullfile(chunkDir,'processed_qsos_tst_posterior_corrected_S_*_E_*.mat'));
+% Injection recovery uses the canonical doublet-only chunks in processed/.
+% Do not read the posterior-corrected archive under latestProcessedMATfiles.
+files=dir(fullfile(chunkDir, ...
+    'processed_qsos_tst_REW_fine_doublet_only_S_*_E_*.mat'));
 assert(~isempty(files),'No original processed chunks in %s.',chunkDir);
 ranges=zeros(numel(files),2);
 for k=1:numel(files)
@@ -15,7 +18,11 @@ assert(islogical(testMask)&&isvector(testMask),'testMask must be logical.');
 parent=find(testMask(:)); n=numel(parent);
 baseline=struct('parent_index',parent,'processed',false(n,1),'valid',false(n,1), ...
     'zmin',nan(n,1),'zmax',nan(n,1),'chunk_ranges',ranges,'chunk_files',{{files.name}});
-fields={'p_c4','p_c4L1','p_no_c4','map_z_c4L2','map_z_c4L1'};
+% These files are explicitly doublet-only: they do not store singlet outputs.
+% Represent the absent singlet model as zero posterior and no MAP redshift.
+baseline.p_c4L1=zeros(n,7);
+baseline.map_z_c4L1=nan(n,7);
+fields={'p_c4','p_no_c4','map_z_c4L2'};
 for k=1:numel(fields), baseline.(fields{k})=nan(n,7); end
 for k=1:numel(files)
     path=fullfile(files(k).folder,files(k).name);
@@ -32,12 +39,13 @@ for k=1:numel(files)
             'Invalid %s dimensions in %s.',fields{j},path);
         baseline.(fields{j})(rows,:)=x;
     end
-    pn=C.p_no_c4; p1=C.p_c4L1; p2=C.p_c4;
+    pn=C.p_no_c4; p1=zeros(size(C.p_c4)); p2=C.p_c4;
     allFinite=isfinite(pn)&isfinite(p1)&isfinite(p2);
-    allAbsent=isnan(pn)&isnan(p1)&isnan(p2);
+    allAbsent=isnan(pn)&isnan(p2); % p1 is structurally zero in doublet-only files.
     validP=allFinite & pn>=0 & pn<=1 & p1>=0 & p1<=1 & p2>=0 & p2<=1 & abs(pn+p1+p2-1)<1e-6;
-    validZ=(isfinite(C.map_z_c4L1)&C.map_z_c4L1>0 & ...
-        isfinite(C.map_z_c4L2)&C.map_z_c4L2>0) | allAbsent;
+    validZ=(p1==0 | (isfinite(baseline.map_z_c4L1(rows,:)) & ...
+        baseline.map_z_c4L1(rows,:)>0)) & ...
+        (p2==0 | (isfinite(C.map_z_c4L2) & C.map_z_c4L2>0));
     baseline.valid(rows)=validP(:,1)&all((validP&validZ)|allAbsent,2);
     baseline.zmin(rows)=C.min_z_c4s(:); baseline.zmax(rows)=C.max_z_c4s(:);
     baseline.processed(rows)=true;

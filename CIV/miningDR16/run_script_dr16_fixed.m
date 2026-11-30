@@ -32,11 +32,12 @@ end
 fprintf('Setting parameters ...\n')
 % Injection pilot: use original detections to avoid known features.
 % Each run gets a separate directory; change the seed or directory to rerun.
-%injector = 0;
+injector = 1;
 injection_count = 5000;
 injection_seed = 42;
-injection_chunk_dir = fullfile(pwd,'data','dr16','processed','latestProcessedMATfiles');
-injection_detection_threshold = 0.75; % original L1 or L2 posterior
+% Injection baselines must come from the canonical processed chunk set.
+injection_chunk_dir = fullfile(pwd,'data','dr16','processed');
+injection_detection_threshold = 0.85; % original L1 or L2 posterior
 injection_exclusion_kms = 1000;         % line-to-line separation
 injection_output_dir = fullfile(pwd,'injection_recovery',sprintf('pilot_seed_%d',injection_seed));
 injection_match_kms = 300;
@@ -58,6 +59,16 @@ preloading  = 0;
 sampling    = 0;
 plotting    = 0;
 processing  = 1;
+% Optional candidate plots. Rows are 1-based rows in the filtered DR16 test sample.
+% Set this to selected rows from a completed batch; plotting then processes only
+% those sightlines and disables MAT output to protect the existing batch.
+plot_candidate_rows = [4 5 8 9 11 12 16 18 21 22 23 24 34 35 43 48 49 50 51 55 ...
+    58 59 60 71 76 78 79 81 83 85 88 89 90 91 93 94 97 101 104 107 109 114 ...
+    116 118 122 130 136 143 144 145 155 157 158 160 162 165 171 173 174 175 ...
+    178 179 180 190 191 196 199 204 205 209 211 212 215 216 219 223 230 231 ...
+    237 238 241 245 248 253 257 258 261 266 272 273 277 287 293 302 313 317 ...
+    319 324 326 327];
+plot_candidate_p_cut = 0.85;
 merging     = 0;
 EWer        = 0;
 pltP        = 0;
@@ -219,6 +230,30 @@ load('data/dr16/processed/preloaded_qsos_dr16.mat');
 
 fprintf('preparing testing and prior indices ...\n')
 test_ind = (filter_flags==0);
+
+if plotting == 1 && ~isempty(plot_candidate_rows)
+    assert(injector==0 && plotting==1 && processing==1, ...
+        'Candidate plotting requires normal processing, plotting on, and injection off.');
+    assert(isnumeric(plot_candidate_rows) && isvector(plot_candidate_rows) && ...
+        all(isfinite(plot_candidate_rows)) && all(plot_candidate_rows>=1) && ...
+        all(plot_candidate_rows==fix(plot_candidate_rows)) && ...
+        numel(unique(plot_candidate_rows))==numel(plot_candidate_rows), ...
+        'plot_candidate_rows must contain unique positive integer filtered-test rows.');
+    assert(isfinite(plot_candidate_p_cut) && plot_candidate_p_cut>=0 && ...
+        plot_candidate_p_cut<=1, 'plot_candidate_p_cut must be between 0 and 1.');
+    plot_candidate_rows = sort(plot_candidate_rows(:)');
+    eligible_test_rows = find(test_ind);
+    assert(all(plot_candidate_rows<=numel(eligible_test_rows)), ...
+        'A requested plotting row is outside the filtered DR16 test sample.');
+    selected_test_rows = eligible_test_rows(plot_candidate_rows);
+    test_ind = false(size(test_ind));
+    test_ind(selected_test_rows) = true;
+    ind_S = 1;
+    num_quasars = numel(plot_candidate_rows);
+    saving = 0;
+    fprintf('Candidate plotting: %d selected QSOs; p_c4 cut > %.2f; MAT saving off.\n', ...
+        num_quasars, plot_candidate_p_cut);
+end
 
 if injector == 1
     assert(processing==1 && Averaging==1 && saving==1 && plotting==0 && ...
